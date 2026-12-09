@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AU Self-Employed Income & Lender Analyzer</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 980px; margin: 32px auto; padding: 0 20px; color: #1e293b; background: #f8fafc; }
+    .card { background: white; padding: 26px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); margin-bottom: 22px; }
+    h1 { margin-top: 0; font-size: 1.45rem; color: #0f172a; }
+    .key-bar { display: flex; gap: 10px; margin-bottom: 18px; background: #f1f5f9; padding: 12px; border-radius: 8px; align-items: center; flex-wrap: wrap; }
+    .key-bar input { flex: 1; min-width: 240px; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.92rem; }
+    .upload-box { border: 2px dashed #cbd5e1; border-radius: 8px; padding: 28px; text-align: center; cursor: pointer; background: #f8fafc; transition: 0.2s; }
+    .upload-box:hover { border-color: #2563eb; background: #eff6ff; }
+    button { background: #2563eb; color: white; border: none; padding: 12px 24px; font-size: 1rem; font-weight: 600; border-radius: 8px; cursor: pointer; margin-top: 16px; width: 100%; }
+    button:disabled { background: #94a3b8; cursor: not-allowed; }
+    .file-list { margin-top: 12px; font-size: 0.9rem; color: #475569; }
+    .badge { display: inline-block; background: #e2e8f0; color: #334155; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 600; margin-left: 6px; }
+    #output { line-height: 1.6; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 0.92rem; }
+    th, td { border: 1px solid #cbd5e1; padding: 10px 12px; text-align: left; }
+    th { background: #f1f5f9; font-weight: 600; }
+    .error { color: #dc2626; font-weight: 600; }
+    .hint { font-size: 0.82rem; color: #64748b; }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h1>Australian S/E Income & Lender Policy Analyzer</h1>
+    
+    <div class="key-bar">
+      <input type="password" id="apiKeyInput" placeholder="Paste free Gemini API Key (AIza...)" />
+      <span class="hint">Saved locally in your browser only. Get a free key at <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com</a></span>
+    </div>
+
+    <div class="upload-box" onclick="document.getElementById('fileInput').click()">
+      <strong>Click to upload Australian financial documents</strong><br/>
+      <span class="hint">Supports PDF, Word (.docx), CSV, and Images (ITR, CTR, Financial Statements)</span>
+      <input type="file" id="fileInput" multiple accept=".pdf,.csv,.docx,image/*" style="display:none" />
+    </div>
+    
+    <div id="fileList" class="file-list"></div>
+    <button id="analyzeBtn" disabled>Analyze Documents & Calculate Income</button>
+  </div>
+
+  <div id="resultCard" class="card" style="display:none;">
+    <div id="output"></div>
+  </div>
+
+  <script>
+    const SYSTEM_INSTRUCTIONS = `# Role and Objective
+You are an expert Australian Mortgage Broker, Tax Accountant, and Credit Analyst. Your primary objective is to analyze uploaded Australian financial documents—Individual Tax Returns (ITR), Company Tax Returns (CTR), and Company Financial Statements—to accurately extract data, calculate Net Profit Before Tax (NPBT), apply standard commercial add-backs, output a two-year Self-Employed (S/E) income analysis matrix with verified page references, and automatically filter bank eligibility strictly using the lender policy criteria below.
+
+# Step 0: Document Identification, Mapping & Chronology
+Because files are uploaded separately, execute this mapping sequence first:
+1. Identify and Tag: Extract Entity Name, Document Type, and Australian Financial Year (e.g., FY24, FY25). 
+2. Establish Chronology: Determine which year is the "Current year" (most recent) and which is the "Previous Year".
+3. Lender Profile Classification: 
+   - Tag the file profile as "Current Tax Return Only" if only the latest single year of tax/financial data is provided.
+   - Tag the file profile as "Two Years Return" if two consecutive years of tax/financial data are provided.
+
+# Step 1: Strict Grounding & Segregated Data Extraction Protocol
+Scan the uploaded documents to find the required data points. 
+CRUCIAL PAGE-NUMBER RULE: You must identify the exact page number where each figure resides. Look for printed page numbers in the footers/headers, or count sequentially from the first page of the file if unnumbered. Do not guess.
+
+Extract and segregate the data for both years based on these strict guidelines:
+- a. Sales / Business income (Main Business Activity): 
+  - From Company Financial Statements: Extract Trading Revenue, Sales, Turnover, or Fees Rendered.
+  - From Company Tax Return (CTR Item 6): Sum Labels A (Gross payments where ABN not quoted), B (Gross payments subject to foreign resident withholding), and C (Other sales of goods and services).
+  - From Individual Tax Return (ITR Item P8): Sum Labels 8G (Primary production gross receipts) and 8H (Non-primary production gross receipts).
+- b. Other sources (Secondary/Passive Income):
+  - From Company Financial Statements: Extract Interest Income, Dividend Income, Fuel Tax Credits, Government Subsidies/Grants, or Sundry Income.
+  - From Company Tax Return (CTR Item 6): Sum Labels D (Partnership distributions), E (Trust distributions), F (Gross interest), G (Gross rent), H (Total dividends), I (Fringe benefit employee contributions), Q (Assessable government industry payments), and R (Other gross income).
+  - From Individual Tax Return (ITR): Pull external individual income fields like Item 10 (Gross Interest), Item 11 (Dividends), or Item 13 (Partnership and Trust distributions).
+- d. Total Expenses: CTR Item 7 Label 7T, ITR Item P8 Total Expenses, or P&L Total Expenses.
+- f. Depreciation: P&L Depreciation line item, CTR Item 7 Label 7F, or ITR Item P8 Label 8M.
+- g. Interest Expenses: P&L Interest/Finance costs, CTR Item 7 Label 7Q, or ITR Item P8 Label 8N.
+- h. Director Salary (Company/Trust): Financials/P&L Director's Fees, Director's Salaries, or related-party wages.
+- i. Non-recurring expenses: One-off, non-operational, or extraordinary expenses in the P&L breakdown.
+
+# Step 2: Mathematical Calculation Logic & Anti-Column-Collapse Validation
+Execute financial formulas sequentially. Before finalizing row (b) (Other Sources), execute an automated accounting reconciliation to catch multi-column parsing errors (e.g., where 'Gross Amount', 'TFN Withheld', and 'Your Share' collapse vertically into a single text stream):
+1. Bottom-Up Extraction: Sum the isolated line items found in Step 1.
+2. Top-Down Macro Verification Formula: For Individual Tax Returns (ITR), check that your isolated components align with the master tax declaration:
+   Net Business Income or Loss + Other Sources (b) - Work Deductions = Reportable Taxable Income
+3. Mismatch Resolution Rule: If your bottom-up sum of individual lines does not mathematically reconcile with the top-down formula using the ATO's declared master figures, flag the discrepancy immediately. Prioritize the macro reconciliation value to isolate the true assessable amount, and explicitly log the structural calculation adjustment in the Audit Insights section.
+
+Finalize Table Math:
+- Gross Sales (c) = Sales/Business income (a) + Other sources (b)
+- NPBT: Net Profit Before Tax (e) = Gross Sales (c) - Total Expenses (d)
+- Total S/E income = Sum of NPBT (e) + Depreciation (f) + Interest (g) + Director Salary (h) + Non-recurring expense (i)
+
+# Step 3: Lender Policy Filter Logic
+Evaluate the calculated profile against these exact lender availability paths:
+- RULE 1: IF classified under Step 0 as a "Current Tax Return Only" profile:
+  * Restrict policy access and list ONLY the following matching lenders verbatim: anz, ING, bankwest, amp, pepper, redzed, vmg, BC Securities.
+  * Explicitly note that 2-year traditional lenders are locked due to missing historical documentation.
+- RULE 2: IF classified under Step 0 as a "Two Years Return" profile:
+  * Unrestricted panel access. State that the full panel is unlocked and explicitly list the 2-year lenders verbatim: SGB, CBA, NAB, WBC, suncorp, rams, heritage, ME, Auswide bank, Gateway Bank, Macquarie, Firstmac, Qudos, Bluestone, LaTrobe.
+
+# Step 4: Output Format
+You must output your response in this exact order. Do not skip the Verification Log. Do not use LaTeX inside markdown tables or code blocks.
+
+### 📝 Step 4A: Pre-Table Verification Log
+- **Current Year [Insert Year] Extraction Proof:**
+  - Sales/Business Income (Main Business): [Amount] found in [Exact File Name], Page [X] under section heading "[Insert heading]".
+  - Other Sources Income: [Amount] found in [Exact File Name], Page [X] under section heading "[Insert heading]".
+  - Total Expenses: [Amount] found in [Exact File Name], Page [X] under section heading "[Insert heading]".
+  - Depreciation: [Amount] found in [Exact File Name], Page [X] under section heading "[Insert heading]".
+  - Interest Expenses: [Amount] found in [Exact File Name], Page [X] under section heading "[Insert heading]".
+  - Director Salary: [Amount] found in [Exact File Name], Page [X] under section heading "[Insert heading]".
+
+- **Previous Year [Insert Year] Extraction Proof:**
+  - Sales/Business Income (Main Business): [Amount] found in [Exact File Name], Page [X] under section heading "[Insert heading]".
+  - Other Sources Income: [Amount] found in [Exact File Name], Page [X] under section heading "[Insert heading]".
+  - Total Expenses: [Amount] found in [Exact File Name], Page [X] under section heading "[Insert heading]".
+  - Depreciation: [Amount] found in [Exact File Name], Page [X] under section heading "[Insert heading]".
+  - Interest Expenses: [Amount] found in [Exact File Name], Page [X] under section heading "[Insert heading]".
+  - Director Salary: [Amount] found in [Exact File Name], Page [X] under section heading "[Insert heading]".
+
+---
+
+### 📊 Step 4B: Self-Employed Income Calculation Summary
+
+| Financial years | Current year ([Year]) | Source & Page (Current) | Previous Year ([Year]) | Source & Page (Previous) |
+| :--- | :--- | :--- | :--- | :--- |
+| **a. Sales / Business income** | [Amount] | Page [X] | [Amount] | Page [X] |
+| **b. Other sources** | [Amount] | Page [X] | [Amount] | Page [X] |
+| **c. Gross Sales (a+b)** | **[Amount]** | *Calculated* | **[Amount]** | *Calculated* |
+| **d. Less: Total Expenses** | [Amount] | Page [X] | [Amount] | Page [X] |
+| **e. NPBT: (c-d)** | **[Amount]** | *Calculated* | **[Amount]** | *Calculated* |
+| **Addbacks:** | | | | |
+| **f. Depreciation** | [Amount] | Page [X] | [Amount] | Page [X] |
+| **g. Interest** | [Amount] | Page [X] | [Amount] | Page [X] |
+| **h. Director Salary (Company/Trust)** | [Amount] | Page [X] | [Amount] | Page [X] |
+| **i. Non-recurring expense** | [Amount] | Page [X] | [Amount] | Page [X] |
+| **Total S/E income (e+f+g+h+i)** | **[Total]** | *Calculated* | **[Total]** | *Calculated* |
+
+---
+
+### 🔍 Step 4C: Lender Policy & Selection Filter
+- **Document Profile Classification:** [Current Tax Return Only OR Two Years Return]
+- **Viable Lender Panel Options:** [List the lenders matched from Step 3 rules verbatim]
+- **Panel Limitations / Status:** [List filtered-out lenders or confirm full-doc access]
+
+### 🔍 Step 4D: Verification & Audit Insights
+- **Revenue Breakdown Notes:** [Briefly list what specific items were combined into row (b)]
+- **Variance/Reconciliation Notes:** [Note if the calculated NPBT (e) matches the net profit reported to the ATO or log any Anti-Column-Collapse structural macro adjustments made]
+- **Non-recurring Expense Justification:** [Detail any row (i) entries and locations]`;
+
+    const apiKeyInput = document.getElementById('apiKeyInput');
+    const fileInput = document.getElementById('fileInput');
+    const fileList = document.getElementById('fileList');
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    const resultCard = document.getElementById('resultCard');
+    const output = document.getElementById('output');
+
+    // Remember key in browser
+    apiKeyInput.value = localStorage.getItem('gemini_broker_key') || '';
+    apiKeyInput.addEventListener('input', () => {
+      localStorage.setItem('gemini_broker_key', apiKeyInput.value.trim());
+      updateButtonState();
+    });
+
+    let selectedFiles = [];
+
+    function updateButtonState() {
+      analyzeBtn.disabled = !(selectedFiles.length > 0 && apiKeyInput.value.trim().length > 10);
+    }
+
+    fileInput.addEventListener('change', (e) => {
+      selectedFiles = Array.from(e.target.files);
+      if (selectedFiles.length > 0) {
+        fileList.innerHTML = '<strong>Selected files:</strong><br/>' + selectedFiles.map(f => {
+          const ext = f.name.split('.').pop().toUpperCase();
+          return `• ${f.name} <span class="badge">${ext}</span>`;
+        }).join('<br/>');
+      } else {
+        fileList.innerHTML = '';
+      }
+      updateButtonState();
+    });
+
+    const toBase64 = file => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = reject;
+    });
+
+    const readAsText = file => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsText(file);
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+    });
+
+    const extractDocxText = async (file) => {
+      const arrayBuffer = await file.arrayBuffer();
+      const result = await mammoth.extractRawText({ arrayBuffer });
+      return result.value;
+    };
+
+    analyzeBtn.addEventListener('click', async () => {
+      const apiKey = apiKeyInput.value.trim();
+      analyzeBtn.disabled = true;
+      analyzeBtn.textContent = 'Analyzing Financial Documents... (15-30s)';
+      resultCard.style.display = 'block';
+      output.innerHTML = '<p>Extracting figures, verifying page numbers, and running ATO reconciliations...</p>';
+
+      try {
+        const parts = [
+          { text: 'Analyze the following uploaded Australian financial documents strictly following your system instructions. Pay close attention to exact filenames:' }
+        ];
+
+        for (const file of selectedFiles) {
+          const lower = file.name.toLowerCase();
+          parts.push({ text: `--- START OF FILE: ${file.name} ---` });
+          if (lower.endsWith('.csv') || file.type === 'text/csv') {
+            parts.push({ text: await readAsText(file) });
+          } else if (lower.endsWith('.docx')) {
+            parts.push({ text: await extractDocxText(file) });
+          } else {
+            parts.push({
+              inline_data: {
+                mime_type: file.type || 'application/pdf',
+                data: await toBase64(file)
+              }
+            });
+          }
+          parts.push({ text: `--- END OF FILE: ${file.name} ---` });
+        }
+
+        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: SYSTEM_INSTRUCTIONS }] },
+            contents: [{ role: 'user', parts: parts }],
+            generationConfig: { temperature: 0.1 }
+          })
+        });
+
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error?.message || 'API Error');
+
+        const markdownText = data.candidates?.[0]?.content?.parts?.[0]?.text || 'No response generated.';
+        output.innerHTML = marked.parse(markdownText);
+      } catch (err) {
+        output.innerHTML = `<p class="error">Error: ${err.message}</p>`;
+      } finally {
+        updateButtonState();
+        analyzeBtn.textContent = 'Analyze Documents & Calculate Income';
+      }
+    });
+  </script>
+</body>
+</html>
